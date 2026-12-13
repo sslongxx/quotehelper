@@ -1,0 +1,30 @@
+# 构建产物
+build/
+/app/build/
+
+# Gradle
+.gradle/
+
+# 本机配置（不要提交 SDK 路径和签名口令）
+local.properties
+keystore.properties
+*.jks
+*.keystore
+
+# IDE
+.idea/
+*.iml
+.DS_Store
+
+# 安装包走 Release 发布，不进仓库
+/apk/
+*.apk
+*.aab
+
+# 其它
+captures/
+.externalNativeBuild/
+.cxx/
+
+# 本地工具目录
+.codebuddy/

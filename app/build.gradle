@@ -1,0 +1,47 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'com.quotehelper.app'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId "com.quotehelper.app"
+        minSdk 27
+        targetSdk 34
+        versionCode 8
+        versionName "0.8"
+
+        // 只保留真机用的 ARM 架构，安装包从 46MB 降到 20MB 左右
+        ndk {
+            abiFilters 'armeabi-v7a', 'arm64-v8a'
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    implementation 'androidx.core:core:1.13.1'
+    implementation 'com.google.mlkit:text-recognition-chinese:16.0.1'
+
+    testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.json:json:20240303'
+}
+
+configurations.all {
+    // ML Kit 同时带进来新旧两套 Kotlin 标准库，去掉多余的 jdk7/jdk8 避免重复类
+    exclude group: 'org.jetbrains.kotlin', module: 'kotlin-stdlib-jdk7'
+    exclude group: 'org.jetbrains.kotlin', module: 'kotlin-stdlib-jdk8'
+}
