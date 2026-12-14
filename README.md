@@ -104,21 +104,25 @@
 - OCR：ML Kit `text-recognition-chinese`（离线，模型随 APK 打包）
 - Excel：自研 `XlsxBuilder`，直接写 OOXML，无 Apache POI
 - 语音：`android.speech.tts`（本地）+ OpenAI 兼容 `/audio/speech`（云端，可选）
-- 单元测试：JUnit4（19 个用例，覆盖 JSON 解析、逐行解析、行合并、xlsx 结构）
+- 单元测试：JUnit4（20 个用例，覆盖 JSON 解析、逐行解析、行合并、小数数量、xlsx 结构）
 
 ## 目录结构
 
 ```
 .
 ├── app/src/main/java/com/quotehelper/app/
-│   ├── MainActivity.java   界面与全部流程（首页/拍照/确认/表格/设置）
+│   ├── MainActivity.java   页面切换与识别调度（首页/拍照/确认/表格）
+│   ├── Ui.java             搭界面的小工具（文字、按钮、圆角、dp）
+│   ├── SettingsPage.java   设置页：识别与朗读两套配置
+│   ├── Reader.java         朗读状态机（读整表/读单行/暂停/继续/高亮）
 │   ├── OnlineOcr.java      在线视觉模型调用
 │   ├── LocalOcr.java       ML Kit 离线识别 + 行合并 + 图像预处理
 │   ├── OcrParser.java      两种识别结果 → 统一 List<QuoteItem>
 │   ├── XlsxBuilder.java    xlsx 生成
-│   ├── CloudTts.java       云端语音合成
+│   ├── CloudTts.java       云端语音合成（磁盘缓存，重启后仍复用）
 │   ├── Tts.java            系统朗读（多引擎回退 + 诊断）
 │   ├── BitmapUtils.java    解码、压缩、旋转、相册 Uri 落盘
+│   ├── CacheCleaner.java   启动时清理临时照片与音频
 │   ├── Providers.java      服务商预设
 │   ├── Prefs.java          设置持久化
 │   ├── QuoteItem.java      数据模型

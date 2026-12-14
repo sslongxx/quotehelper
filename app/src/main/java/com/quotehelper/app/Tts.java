@@ -40,6 +40,12 @@ public class Tts {
 
         /** 某一句读完了，带 utteranceId，方便判断是不是最后一句 */
         void onUtterDone(String id);
+
+        /**
+         * 某一句没读出来（引擎报错）。
+         * 不接这个回调的话，界面会一直停在「暂停」上，用户点了也没反应。
+         */
+        void onUtterError(String id);
     }
 
     private static final int WATCHDOG_MS = 4500;
@@ -64,6 +70,9 @@ public class Tts {
 
     /** 还没就绪时点朗读，先把句子存下来，就绪后一次播完 */
     private final List<String[]> pending = new ArrayList<>();
+
+    /** 最后一次报过错的句子，用来去重 */
+    private String lastErrorId = "";
 
     private Runnable watchdog;
 
@@ -233,7 +242,23 @@ public class Tts {
 
             @Override
             public void onError(String id) {
+                reportError(id);
             }
+
+            @Override
+            public void onError(String id, int errorCode) {
+                reportError(id);
+            }
+        });
+    }
+
+    /** 同一句只报一次：两个 onError 重载在部分 ROM 上会先后各调一遍 */
+    private void reportError(String id) {
+        final String key = id == null ? "" : id;
+        main.post(() -> {
+            if (key.equals(lastErrorId)) return;
+            lastErrorId = key;
+            listener.onUtterError(id);
         });
     }
 
@@ -290,6 +315,7 @@ public class Tts {
 
     public void stop() {
         pending.clear();
+        lastErrorId = "";
         if (engine != null) {
             try {
                 engine.stop();

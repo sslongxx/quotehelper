@@ -98,7 +98,7 @@ public final class XlsxBuilder {
                     .append("<c r=\"A").append(r).append("\" s=\"3\" t=\"inlineStr\"><is><t xml:space=\"preserve\">")
                     .append(esc(it.name)).append("</t></is></c>")
                     .append("<c r=\"B").append(r).append("\" s=\"4\"><v>").append(num(it.price)).append("</v></c>")
-                    .append("<c r=\"C").append(r).append("\" s=\"5\"><v>").append(it.qty).append("</v></c>")
+                    .append("<c r=\"C").append(r).append("\" s=\"5\"><v>").append(num(it.qty)).append("</v></c>")
                     .append("<c r=\"D").append(r).append("\" s=\"4\"><v>").append(num(amount)).append("</v></c>")
                     .append("</row>");
         }

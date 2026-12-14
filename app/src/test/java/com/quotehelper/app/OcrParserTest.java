@@ -18,9 +18,9 @@ public class OcrParserTest {
         assertEquals(2, items.size());
         assertEquals("A", items.get(0).name);
         assertEquals(100, items.get(0).price, 0.001);
-        assertEquals(2, items.get(0).qty);
+        assertEquals(2, items.get(0).qty, 0.001);
         assertEquals(50, items.get(1).price, 0.001);
-        assertEquals(4, items.get(1).qty);
+        assertEquals(4, items.get(1).qty, 0.001);
     }
 
     @Test
@@ -30,7 +30,7 @@ public class OcrParserTest {
         assertEquals(1, items.size());
         assertEquals("C", items.get(0).name);
         assertEquals(500, items.get(0).price, 0.001);
-        assertEquals(1, items.get(0).qty);
+        assertEquals(1, items.get(0).qty, 0.001);
     }
 
     @Test
@@ -44,9 +44,9 @@ public class OcrParserTest {
         assertEquals(2, items.size());
         assertEquals("螺丝", items.get(0).name);
         assertEquals(10, items.get(0).price, 0.001);
-        assertEquals(2, items.get(0).qty);
+        assertEquals(2, items.get(0).qty, 0.001);
         assertEquals("角钢", items.get(1).name);
-        assertEquals(4, items.get(1).qty);
+        assertEquals(4, items.get(1).qty, 0.001);
     }
 
     @Test
@@ -55,7 +55,7 @@ public class OcrParserTest {
         List<QuoteItem> items = OcrParser.parseModelJson(content);
         assertEquals(2, items.size());
         assertEquals("螺丝", items.get(0).name);
-        assertEquals(2, items.get(0).qty);
+        assertEquals(2, items.get(0).qty, 0.001);
         assertEquals(5, items.get(1).price, 0.001);
     }
 
@@ -85,15 +85,15 @@ public class OcrParserTest {
 
         assertEquals("A", items.get(0).name);
         assertEquals(100, items.get(0).price, 0.001);
-        assertEquals(2, items.get(0).qty);
+        assertEquals(2, items.get(0).qty, 0.001);
 
         assertEquals("B", items.get(1).name);
         assertEquals(50, items.get(1).price, 0.001);
-        assertEquals(4, items.get(1).qty);
+        assertEquals(4, items.get(1).qty, 0.001);
 
         assertEquals("A4纸", items.get(3).name);
         assertEquals(100, items.get(3).price, 0.001);
-        assertEquals(2, items.get(3).qty);
+        assertEquals(2, items.get(3).qty, 0.001);
     }
 
     @Test
@@ -128,9 +128,9 @@ public class OcrParserTest {
         assertEquals(2, items.size());
         assertEquals("螺丝", items.get(0).name);
         assertEquals(10, items.get(0).price, 0.001);
-        assertEquals(2, items.get(0).qty);
+        assertEquals(2, items.get(0).qty, 0.001);
         assertEquals("角钢", items.get(1).name);
-        assertEquals(4, items.get(1).qty);
+        assertEquals(4, items.get(1).qty, 0.001);
     }
 
     @Test
@@ -139,7 +139,7 @@ public class OcrParserTest {
         QuoteItem it = OcrParser.parseLine("螺丝,10,2,20");
         assertEquals("螺丝", it.name);
         assertEquals(10, it.price, 0.001);
-        assertEquals(2, it.qty);
+        assertEquals(2, it.qty, 0.001);
     }
 
     @Test
@@ -147,7 +147,7 @@ public class OcrParserTest {
         QuoteItem it = OcrParser.parseLine("角钢　１０　２　２０");
         assertEquals("角钢", it.name);
         assertEquals(10, it.price, 0.001);
-        assertEquals(2, it.qty);
+        assertEquals(2, it.qty, 0.001);
     }
 
     @Test
@@ -155,11 +155,11 @@ public class OcrParserTest {
         QuoteItem it = OcrParser.parseLine("螺丝 10元 两个");
         assertEquals("螺丝", it.name);
         assertEquals(10, it.price, 0.001);
-        assertEquals(2, it.qty);
+        assertEquals(2, it.qty, 0.001);
 
         QuoteItem two = OcrParser.parseLine("螺母 5元 十二个");
         assertEquals(5, two.price, 0.001);
-        assertEquals(12, two.qty);
+        assertEquals(12, two.qty, 0.001);
     }
 
     @Test
@@ -168,12 +168,27 @@ public class OcrParserTest {
         QuoteItem it = OcrParser.parseLine("M8螺栓 10 2");
         assertEquals("M8螺栓", it.name);
         assertEquals(10, it.price, 0.001);
-        assertEquals(2, it.qty);
+        assertEquals(2, it.qty, 0.001);
     }
 
     @Test
     public void dropsPhoneNumberAndDateLines() {
         assertEquals(null, OcrParser.parseLine("电话 13800138000"));
         assertEquals(null, OcrParser.parseLine("2026-12-13 12:30"));
+    }
+
+    @Test
+    public void keepsDecimalQuantity() {
+        // 「1.5 米」早先会被取整成 2，金额凭空多出三分之一
+        QuoteItem it = OcrParser.parseLine("钢管 20 1.5 30");
+        assertEquals("钢管", it.name);
+        assertEquals(20, it.price, 0.001);
+        assertEquals(1.5, it.qty, 0.001);
+        assertEquals(30, it.amount(), 0.001);
+
+        QuoteItem byModel = OcrParser.parseModelJson(
+                "{\"items\":[{\"name\":\"钢管\",\"price\":20,\"qty\":1.5}]}").get(0);
+        assertEquals(1.5, byModel.qty, 0.001);
+        assertEquals(30, byModel.amount(), 0.001);
     }
 }

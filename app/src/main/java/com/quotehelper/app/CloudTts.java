@@ -83,9 +83,12 @@ public class CloudTts {
 
         final int my = ++token;
         final String cacheKey = model + "|" + voice + "|" + clean;
-        File hit = cache.get(cacheKey);
-        if (hit != null && hit.exists() && hit.length() > 0) {
-            play(hit, my, done, fail);
+
+        // 先看磁盘。内存 map 重启就空了，只认它的话同一句话每次打开 App 都要重新花钱合成。
+        File disk = cacheFile(cacheKey);
+        if (disk.exists() && disk.length() > 800) {
+            cache.put(cacheKey, disk);
+            play(disk, my, done, fail);
             return;
         }
 
@@ -156,7 +159,7 @@ public class CloudTts {
             throw new Exception("接口返回的是文字不是音频：\n" + s);
         }
 
-        File out = new File(ctx.getCacheDir(), "tts_" + md5(model + "|" + voice + "|" + text) + ".wav");
+        File out = cacheFile(model + "|" + voice + "|" + text);
         try (InputStream in = c.getInputStream();
              OutputStream os = new BufferedOutputStream(new FileOutputStream(out))) {
             byte[] buf = new byte[8192];
@@ -251,6 +254,11 @@ public class CloudTts {
 
     /* ---------------- 工具 ---------------- */
 
+    /** 合成结果落在缓存目录；文件名就是缓存键的 md5，所以重启后也能按图索骥 */
+    private File cacheFile(String cacheKey) {
+        return new File(ctx.getCacheDir(), "tts_" + md5(cacheKey) + ".wav");
+    }
+
     private static String read(InputStream in) {
         if (in == null) return "";
         try (InputStream i = in; ByteArrayOutputStream bo = new ByteArrayOutputStream()) {
@@ -278,8 +286,12 @@ public class CloudTts {
         try {
             java.security.MessageDigest md = java.security.MessageDigest.getInstance("MD5");
             byte[] d = md.digest(s.getBytes("UTF-8"));
-            StringBuilder sb = new StringBuilder();
-            for (byte b : d) sb.append(String.format("%02x", b));
+            StringBuilder sb = new StringBuilder(d.length * 2);
+            for (byte b : d) {
+                // 必须先 & 0xff：直接格式化负的 byte 会得到 8 位十六进制，
+                // 文件名长度会随机膨胀，最长能超出文件系统 255 字节的上限
+                sb.append(String.format("%02x", b & 0xff));
+            }
             return sb.toString();
         } catch (Throwable t) {
             return Integer.toHexString(s.hashCode());

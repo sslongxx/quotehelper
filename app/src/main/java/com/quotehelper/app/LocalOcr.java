@@ -10,6 +10,7 @@ import android.graphics.Rect;
 import com.google.mlkit.vision.common.InputImage;
 import com.google.mlkit.vision.text.Text;
 import com.google.mlkit.vision.text.TextRecognition;
+import com.google.mlkit.vision.text.TextRecognizer;
 import com.google.mlkit.vision.text.chinese.ChineseTextRecognizerOptions;
 
 import java.util.ArrayList;
@@ -31,30 +32,74 @@ public final class LocalOcr {
         void onError(Exception e);
     }
 
+    /**
+     * 识别器整个进程共用一个。
+     * 早先每次识别都 getClient() 新建一个又从不 close()，模型句柄会一直攒着不还。
+     */
+    private static TextRecognizer client;
+
+    private static synchronized TextRecognizer client() {
+        if (client == null) {
+            client = TextRecognition.getClient(new ChineseTextRecognizerOptions.Builder().build());
+        }
+        return client;
+    }
+
+    /** Activity 销毁时调用，把模型句柄还回去 */
+    public static synchronized void close() {
+        if (client == null) return;
+        try {
+            client.close();
+        } catch (Throwable ignored) {
+        }
+        client = null;
+    }
+
     private LocalOcr() {}
 
     public static void recognize(Bitmap bmp, Callback cb) {
+        final Bitmap input;
         try {
-            Bitmap input = prepare(bmp);
-            InputImage image = InputImage.fromBitmap(input, 0);
-            TextRecognition.getClient(new ChineseTextRecognizerOptions.Builder().build())
-                    .process(image)
-                    .addOnSuccessListener(result -> {
-                        List<OcrLine> raw = new ArrayList<>();
-                        for (Text.TextBlock block : result.getTextBlocks()) {
-                            for (Text.Line line : block.getLines()) {
-                                Rect box = line.getBoundingBox();
-                                if (box == null) continue;
-                                raw.add(new OcrLine(line.getText(), box.left, box.top, box.right, box.bottom));
-                            }
-                        }
-                        List<OcrLine> merged = mergeRows(raw);
-                        List<QuoteItem> items = OcrParser.parseLines(merged);
-                        cb.onResult(items, joinAll(merged));
-                    })
-                    .addOnFailureListener(cb::onError);
+            input = prepare(bmp);
         } catch (Exception e) {
             cb.onError(e);
+            return;
+        }
+
+        try {
+            InputImage image = InputImage.fromBitmap(input, 0);
+            client().process(image)
+                    .addOnSuccessListener(result -> {
+                        try {
+                            List<OcrLine> raw = new ArrayList<>();
+                            for (Text.TextBlock block : result.getTextBlocks()) {
+                                for (Text.Line line : block.getLines()) {
+                                    Rect box = line.getBoundingBox();
+                                    if (box == null) continue;
+                                    raw.add(new OcrLine(line.getText(), box.left, box.top, box.right, box.bottom));
+                                }
+                            }
+                            List<OcrLine> merged = mergeRows(raw);
+                            List<QuoteItem> items = OcrParser.parseLines(merged);
+                            cb.onResult(items, joinAll(merged));
+                        } finally {
+                            release(input, bmp);
+                        }
+                    })
+                    .addOnFailureListener(e -> {
+                        release(input, bmp);
+                        cb.onError(e);
+                    });
+        } catch (Exception e) {
+            release(input, bmp);
+            cb.onError(e);
+        }
+    }
+
+    /** 放大和调色后的中间图用完就还；原始图归调用方管 */
+    private static void release(Bitmap made, Bitmap original) {
+        if (made != null && made != original && !made.isRecycled()) {
+            made.recycle();
         }
     }
 

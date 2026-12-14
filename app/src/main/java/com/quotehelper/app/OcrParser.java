@@ -21,7 +21,7 @@ public final class OcrParser {
 
     /** “三个”“十件”这种，只在后面跟着单位时才算数量，避免把“三角铁”当成 3 */
     private static final Pattern CN_QTY = Pattern.compile(
-            "([一二两三四五六七八九十半]{1,3})\\s*(个|件|只|支|箱|包|根|米|套|张|块|斤|条|把|卷|桶|袋|瓶|盒|捆|卷)");
+            "([一二两三四五六七八九十半]{1,3})\\s*(个|件|只|支|箱|包|根|米|套|张|块|斤|条|把|卷|桶|袋|瓶|盒|捆)");
 
     private static final String CN_DIGITS = "零一二三四五六七八九";
 
@@ -137,7 +137,7 @@ public final class OcrParser {
         if (isSummary(n)) return null;                          // 总计/合计行
         if (n.isEmpty()) n = "—";
 
-        return new QuoteItem(n, p, (int) Math.round(q));
+        return new QuoteItem(n, p, q);
     }
 
     private static boolean isSummary(String name) {
@@ -236,7 +236,7 @@ public final class OcrParser {
         name = name.replaceAll("(单价|数量|金额|合计|元)$", "").trim();
         if (name.isEmpty()) name = "—";
 
-        return new QuoteItem(name, price, (int) Math.round(qty));
+        return new QuoteItem(name, price, qty);
     }
 
     /** 全角转半角；逗号按列分隔处理，只有“1,000”这种才当千分位 */

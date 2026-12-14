@@ -1,5 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <paths xmlns:android="http://schemas.android.com/apk/res/android">
+    <!--
+        只暴露真正要往外给的两个目录。
+        原来第二条写的是 path="."，等于把整个 cacheDir 都挂进了 FileProvider，
+        其中包括云端语音的音频缓存——那是不需要、也不该被别的应用看到的。
+    -->
     <cache-path name="images" path="images/" />
-    <cache-path name="files" path="." />
+    <cache-path name="files" path="files/" />
 </paths>
