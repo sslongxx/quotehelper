@@ -24,6 +24,14 @@ public class ProvidersTest {
     }
 
     @Test
+    public void zhipuVisionPresetUsesRealModelCode() {
+        // glm-5.3v 是曾经写错的值，智谱返回 400 / 1211 模型不存在
+        assertEquals("glm-4.6v", Providers.get("zhipu").model);
+        assertEquals("https://open.bigmodel.cn/api/paas/v4/chat/completions",
+                Providers.get("zhipu").endpoint);
+    }
+
+    @Test
     public void customPresetIsBlankSoSwitchingClearsFields() {
         Providers.Preset c = Providers.get("custom");
         assertTrue(c.endpoint.isEmpty());

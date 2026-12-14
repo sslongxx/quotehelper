@@ -191,4 +191,25 @@ public class OcrParserTest {
         assertEquals(1.5, byModel.qty, 0.001);
         assertEquals(30, byModel.amount(), 0.001);
     }
+
+    @Test
+    public void singleLatinNoiseRowIsTreatedAsUnreadable() {
+        // 真机截图里出现过：整张单只认出一个 "lw2b"，界面却显示 3元 × 3 = 9元
+        List<QuoteItem> noise = new ArrayList<>();
+        noise.add(new QuoteItem("lw2b", 3, 3));
+        assertEquals(true, OcrParser.looksUnreadable(noise));
+
+        // 正常的一行单据不该被误杀
+        List<QuoteItem> one = new ArrayList<>();
+        one.add(new QuoteItem("水泥", 25, 2));
+        assertEquals(false, OcrParser.looksUnreadable(one));
+
+        // 多行结果一律放行
+        List<QuoteItem> many = new ArrayList<>();
+        many.add(new QuoteItem("a", 1, 1));
+        many.add(new QuoteItem("b", 2, 2));
+        assertEquals(false, OcrParser.looksUnreadable(many));
+
+        assertEquals(true, OcrParser.looksUnreadable(new ArrayList<>()));
+    }
 }

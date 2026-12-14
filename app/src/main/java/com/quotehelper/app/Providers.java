@@ -36,7 +36,7 @@ public final class Providers {
     static {
         VISION.add(new Preset("zhipu", "智谱",
                 "https://open.bigmodel.cn/api/paas/v4/chat/completions",
-                "glm-5.3v", ""));
+                "glm-4.6v", ""));
         VISION.add(new Preset("qwen", "千问",
                 "https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions",
                 "qwen3-vl-flash", ""));

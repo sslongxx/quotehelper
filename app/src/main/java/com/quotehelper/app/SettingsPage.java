@@ -491,6 +491,11 @@ public class SettingsPage {
                 ok = true;
             } catch (Exception e) {
                 body = e.getMessage() == null ? e.toString() : e.getMessage();
+                // 400 + 1211 几乎都是模型名写错，直接把正确的填法给出来，省得来回猜
+                if (body.contains("1211") || body.contains("模型不存在")) {
+                    body = body + "\n\n模型名不对。智谱视觉模型请填：glm-4.6v"
+                            + "（更快更便宜可用 glm-4.6v-flash）。";
+                }
                 ok = false;
             }
 

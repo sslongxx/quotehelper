@@ -317,6 +317,13 @@ public class MainActivity extends Activity {
                             authToastShown = true;
                             runOnUiThread(() -> toast("AI 暂时用不了（认证或额度问题），先用手机识别"));
                         }
+                    } else if (isModelProblem(onlineErr)) {
+                        // 模型名写错，重试一百次也是同一个 400
+                        onlineSkipUntil = System.currentTimeMillis() + 30 * 60 * 1000L;
+                        if (!authToastShown) {
+                            authToastShown = true;
+                            runOnUiThread(() -> toast("设置里的模型名不对，先改用手机识别"));
+                        }
                     }
                 }
             }
@@ -326,7 +333,7 @@ public class MainActivity extends Activity {
                 @Override
                 public void onResult(List<QuoteItem> its, String rawText) {
                     drop(bmp);
-                    if (its == null || its.isEmpty()) {
+                    if (OcrParser.looksUnreadable(its)) {
                         fail(my, err, rawText, useOnline, null);
                     } else {
                         success(my, its, err == null ? "本机识别" : "本机识别（AI 没成功）");
@@ -361,6 +368,11 @@ public class MainActivity extends Activity {
         return msg.contains("HTTP 401") || msg.contains("HTTP 403")
                 || msg.contains("余额") || msg.contains("实名")
                 || msg.contains("未开通") || msg.contains("无权");
+    }
+
+    /** 模型编码不存在（智谱错误码 1211），改设置之前一直会是同一个 400 */
+    private static boolean isModelProblem(String msg) {
+        return msg != null && (msg.contains("1211") || msg.contains("模型不存在"));
     }
 
     private void success(int my, List<QuoteItem> its, String source) {

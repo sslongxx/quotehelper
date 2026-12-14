@@ -51,7 +51,21 @@ public class Prefs {
     }
 
     public String model() {
-        return pick("model", DEFAULT_MODEL, false);
+        return fixModel(pick("model", DEFAULT_MODEL, false));
+    }
+
+    /**
+     * 智谱从来没有 glm-5.3v 这个视觉模型（旧版本的错预设，接口会返回 1211 模型不存在）。
+     * 老用户手机里存着这个值，光改预设救不回来，读到就换成官方编码。
+     */
+    private static String fixModel(String v) {
+        if (v == null) return "";
+        String s = v.trim();
+        if ("glm-5.3v".equalsIgnoreCase(s) || "glm5.3v".equalsIgnoreCase(s)
+                || "glm-5.3-v".equalsIgnoreCase(s)) {
+            return DEFAULT_MODEL;
+        }
+        return s;
     }
 
     public void setModel(String v) {

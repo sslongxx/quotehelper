@@ -328,6 +328,25 @@ public final class OcrParser {
         return 0;
     }
 
+    /**
+     * 本机识别偶尔会把一行噪声当成明细：整张单只认出一个 "lw2b"，
+     * 界面上却像模像样地写着 "3元 × 3 = 9元"，点一下“都对，做表”就发出去了。
+     * 这种结果比认不出来更糟，所以只认到一行、且品名里一个汉字都没有时，按没认出来处理。
+     *
+     * 只用于本机识别；AI 返回的结果由模型自己保证，不再加这层筛。
+     */
+    public static boolean looksUnreadable(List<QuoteItem> its) {
+        if (its == null || its.isEmpty()) return true;
+        if (its.size() > 1) return false;
+        String name = its.get(0) == null ? "" : its.get(0).name;
+        if (name == null) return true;
+        for (int i = 0; i < name.length(); i++) {
+            char c = name.charAt(i);
+            if (c >= 0x4E00 && c <= 0x9FFF) return false;
+        }
+        return true;
+    }
+
     private static final class Num {
         final double value;
         final int start;
