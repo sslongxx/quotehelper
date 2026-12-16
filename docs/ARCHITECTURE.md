@@ -27,7 +27,8 @@
 | `SettingsPage` | 设置页：识别与朗读两套配置的界面、落盘、「测试 AI」 | `build()`, `save()`, `setTts()`, `onTtsChanged()` |
 | `Reader` | 朗读状态机：读整张表 / 读某行 / 暂停 / 继续 / 高亮 / 云端回退 | `speakRows`, `speakRow`, `preview`, `onButtonClick`, `stop`, `attachRows` |
 | `OnlineOcr` | 调 OpenAI 兼容 `/chat/completions`，图片转 base64 data URL，取回文本 | `recognize(endpoint, key, model, bitmap, prompt)` |
-| `LocalOcr` | ML Kit 中文离线识别；图像预处理；把碎片文字块合并成视觉行 | `recognize(bitmap, callback)`, `close()` |
+| `LocalOcr` | 离线识别入口：调用 `OnnxOcr`，把同一行被切碎的文本框按纵向位置合并 | `recognize(context, bitmap, callback)`, `warmup`, `close` |
+| `OnnxOcr` | PP-OCRv6 small 离线检测 + 识别：DBNet 概率图后处理、裁剪归一化、CTC 解码（ONNX Runtime） | `recognize(bitmap)`, `init`, `warmup`, `close` |
 | `OcrParser` | 两种来源归一为 `List<QuoteItem>`：JSON 容错解析 + 逐行取数 | `parseModelJson`, `parseLines`, `parseLine` |
 | `XlsxBuilder` | 手写 OOXML 生成 xlsx | `build(items) → byte[]` |
 | `Tts` | 系统 TTS：多引擎尝试、语言回退、超时、就绪排队、诊断信息 | `say`, `stop`, `status`, `detail` |
@@ -92,16 +93,33 @@ LocalOcr.recognize
 
 ## 5. 本地识别
 
-ML Kit 的中文识别器对手写体本就偏弱，工程上能改善的主要有三处：
+离线通道用 **PP-OCRv6 small**（PaddleOCR 的 ONNX 模型，Apache-2.0），推理引擎为 ONNX Runtime Android。
+模型和字符表放在 `app/src/main/assets/ocr/`：
 
-### 5.1 预处理
+| 文件 | 大小 | 作用 |
+|---|---|---|
+| `PP-OCRv6_det_small.onnx` | 9.5MB | DBNet 文本检测，输出像素级“属于文字”的概率图 |
+| `PP-OCRv6_rec_small.onnx` | 21MB | SVTR 行识别，输出每个时间步的字符概率（含内置字典） |
+| `keys.txt` | 74KB | 从模型 metadata 里导出的字符表（18708 个字符，含中英文、符号） |
 
-- 长边不足 1600 时放大（最多 2.2 倍）：老手机照片里的手写字对模型来说太小
-- 轻度提对比 + 提亮（`ColorMatrix`，系数 1.25、偏移 12）：应付阴影与浅铅笔字
+### 5.1 检测与后处理（`OnnxOcr`）
 
-### 5.2 行合并（最关键）
+1. 输入缩放：长边压到 1280、短边不足 960 时放大（最多 2 倍），对齐到 32 的倍数
+2. 像素转 BGR，按 `(v/255 - 0.5) / 0.5` 归一化，NCHW 喂给 det 模型
+3. 概率图按 0.3 二值化 → 2×2 膨胀把断笔画粘起来 → 4 连通域 → 取外接矩形
+4. 连通域内概率均值 < 0.5 的当噪声丢弃；框按（中心 y，左 x）排序
+5. 坐标映射回原图，左右各留 10%、上下各留 12% 边距，避免切掉笔画
 
-ML Kit 会把表格的每一列切成独立文字块，于是 `螺丝 10 2 20` 变成四块，逐块解析全是单数字，全被丢弃 —— 这是“什么都认不出来”的主因。
+### 5.2 识别与解码（`OnnxOcr`）
+
+- 每个文本框裁出来，等比缩放到高 48（宽度上限 960，下限补零到 320），同样 BGR + [-1,1] 归一化
+- rec 模型输出 `[1, T, 18710]` 概率，CTC 贪心解码：每步取 argmax，去 blank（index 0）、合并连续重复
+- 字符表映射：index 1..18708 → 字典，index 18709 → 空格；平均置信度 < 0.5 的行丢弃
+- 首次加载模型约 1～2 秒，`LocalOcr.warmup` 在 App 启动时于后台线程预加载；整个进程复用同一份 session
+
+### 5.3 行合并
+
+PP-OCR 按文本框返回，表格里间距稍大的两列仍可能被切成两个框（`螺丝` | `10 2 20`），需要合并回视觉行。
 
 `LocalOcr.mergeRows` 的处理：
 
@@ -110,7 +128,7 @@ ML Kit 会把表格的每一列切成独立文字块，于是 `螺丝 10 2 20` �
 3. 同一行内按 `left` 排序，用空格拼接
 4. 只与最近 3 个视觉行比较，避免误并到远处的行
 
-### 5.3 取数规则
+### 5.4 取数规则
 
 `OcrParser.parseLine` 对一行文字：
 
@@ -222,9 +240,10 @@ ML Kit 会把表格的每一列切成独立文字块，于是 `螺丝 10 2 20` �
 2. **行合并按纵向重叠判断**，对竖排单据、或左右并排的两栏表格会误合并；需要引入列切分（按 x 轴投影）再判决。这条**没有在本次重构里动**：没有真机样本，阈值只能靠猜，猜错会把本来正常的四列表格拆成单数字行，反而更糟。
 3. **本地识别只取“单价 / 数量”两个数**，若单据只有金额没有单价，会被当成单价处理。
 4. **没有多页单据**：一次一张，多页需要分别识别后手工合并。
-5. **release 未启用混淆**（`minifyEnabled false`），包体 23MB 主要来自 ML Kit 模型。
+5. **release 未启用混淆**（`minifyEnabled false`），包体约 58MB：PP-OCRv6 模型 31MB + ONNX Runtime native 库 31MB（arm64 与 armeabi-v7a 各一份）。若只保留 `arm64-v8a` 可再减约 14MB。
 6. **未做横屏与平板适配**：`screenOrientation="portrait"`，平板上是大号竖屏。
 7. **API Key 明文存在 `SharedPreferences`**（`MODE_PRIVATE`，只本应用可读）。如需更强保护可换 `EncryptedSharedPreferences`，但会多引入一个依赖。
+8. **离线模型是通用整行识别**，对手写连笔仍有约四成行会错字；没有针对单据字段做版面分析。
 
 > `MainActivity` 过大（1600 行）这条技术债已还：拆成 `Ui` / `SettingsPage` / `Reader` 后约 910 行，且不含任何朗读与设置逻辑。
 

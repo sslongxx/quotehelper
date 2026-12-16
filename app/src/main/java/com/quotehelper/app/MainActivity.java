@@ -148,7 +148,10 @@ public class MainActivity extends Activity {
                 showHome();
             }
         });
-        pool.execute(() -> CacheCleaner.sweep(getCacheDir()));
+        pool.execute(() -> {
+            CacheCleaner.sweep(getCacheDir());
+            LocalOcr.warmup(getApplicationContext());
+        });
         showHome();
     }
 
@@ -329,7 +332,7 @@ public class MainActivity extends Activity {
             }
 
             final String err = onlineErr;
-            LocalOcr.recognize(bmp, new LocalOcr.Callback() {
+            LocalOcr.recognize(MainActivity.this, bmp, new LocalOcr.Callback() {
                 @Override
                 public void onResult(List<QuoteItem> its, String rawText) {
                     drop(bmp);

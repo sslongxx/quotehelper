@@ -10,8 +10,8 @@ android {
         applicationId "com.quotehelper.app"
         minSdk 27
         targetSdk 34
-        versionCode 10
-        versionName "0.9.1"
+        versionCode 11
+        versionName "0.10"
 
         // 只保留真机用的 ARM 架构，安装包从 46MB 降到 20MB 左右
         ndk {
@@ -34,14 +34,9 @@ android {
 
 dependencies {
     implementation 'androidx.core:core:1.13.1'
-    implementation 'com.google.mlkit:text-recognition-chinese:16.0.1'
+    // 离线 OCR：PP-OCRv6（ONNX 模型，推理引擎用 ONNX Runtime）
+    implementation 'com.microsoft.onnxruntime:onnxruntime-android:1.20.0'
 
     testImplementation 'junit:junit:4.13.2'
     testImplementation 'org.json:json:20240303'
-}
-
-configurations.all {
-    // ML Kit 同时带进来新旧两套 Kotlin 标准库，去掉多余的 jdk7/jdk8 避免重复类
-    exclude group: 'org.jetbrains.kotlin', module: 'kotlin-stdlib-jdk7'
-    exclude group: 'org.jetbrains.kotlin', module: 'kotlin-stdlib-jdk8'
 }

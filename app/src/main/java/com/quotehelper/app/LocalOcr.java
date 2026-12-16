@@ -1,17 +1,7 @@
 package com.quotehelper.app;
 
+import android.content.Context;
 import android.graphics.Bitmap;
-import android.graphics.Canvas;
-import android.graphics.ColorMatrix;
-import android.graphics.ColorMatrixColorFilter;
-import android.graphics.Paint;
-import android.graphics.Rect;
-
-import com.google.mlkit.vision.common.InputImage;
-import com.google.mlkit.vision.text.Text;
-import com.google.mlkit.vision.text.TextRecognition;
-import com.google.mlkit.vision.text.TextRecognizer;
-import com.google.mlkit.vision.text.chinese.ChineseTextRecognizerOptions;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -19,11 +9,10 @@ import java.util.Comparator;
 import java.util.List;
 
 /**
- * 无网时的识别通道：ML Kit 中文离线模型（随 APK 一起装，不需要联网）。
+ * 无网时的识别通道：PP-OCRv6 small 离线模型（ONNX，随 APK 一起装，不需要联网）。
  *
- * 手写单子的表格，ML Kit 经常把“同一行的几列”切成好几个独立的 Line，
- * 于是“螺丝 10 2 20”变成了四行文字，逐行解析自然什么都拼不出来。
- * 所以这里先把识别结果按纵向位置合并成“视觉行”，再交给解析器。
+ * 模型本身按文本框出结果，这里再把“纵向重叠”的框合并成视觉行，
+ * 然后交给 OcrParser 抽品名 / 单价 / 数量。
  */
 public final class LocalOcr {
 
@@ -32,118 +21,39 @@ public final class LocalOcr {
         void onError(Exception e);
     }
 
-    /**
-     * 识别器整个进程共用一个。
-     * 早先每次识别都 getClient() 新建一个又从不 close()，模型句柄会一直攒着不还。
-     */
-    private static TextRecognizer client;
-
-    private static synchronized TextRecognizer client() {
-        if (client == null) {
-            client = TextRecognition.getClient(new ChineseTextRecognizerOptions.Builder().build());
-        }
-        return client;
-    }
-
-    /** Activity 销毁时调用，把模型句柄还回去 */
-    public static synchronized void close() {
-        if (client == null) return;
-        try {
-            client.close();
-        } catch (Throwable ignored) {
-        }
-        client = null;
-    }
-
     private LocalOcr() {}
 
-    public static void recognize(Bitmap bmp, Callback cb) {
-        final Bitmap input;
-        try {
-            input = prepare(bmp);
-        } catch (Exception e) {
-            cb.onError(e);
-            return;
-        }
-
-        try {
-            InputImage image = InputImage.fromBitmap(input, 0);
-            client().process(image)
-                    .addOnSuccessListener(result -> {
-                        try {
-                            List<OcrLine> raw = new ArrayList<>();
-                            for (Text.TextBlock block : result.getTextBlocks()) {
-                                for (Text.Line line : block.getLines()) {
-                                    Rect box = line.getBoundingBox();
-                                    if (box == null) continue;
-                                    raw.add(new OcrLine(line.getText(), box.left, box.top, box.right, box.bottom));
-                                }
-                            }
-                            List<OcrLine> merged = mergeRows(raw);
-                            List<QuoteItem> items = OcrParser.parseLines(merged);
-                            cb.onResult(items, joinAll(merged));
-                        } finally {
-                            release(input, bmp);
-                        }
-                    })
-                    .addOnFailureListener(e -> {
-                        release(input, bmp);
-                        cb.onError(e);
-                    });
-        } catch (Exception e) {
-            release(input, bmp);
-            cb.onError(e);
-        }
-    }
-
-    /** 放大和调色后的中间图用完就还；原始图归调用方管 */
-    private static void release(Bitmap made, Bitmap original) {
-        if (made != null && made != original && !made.isRecycled()) {
-            made.recycle();
-        }
-    }
-
     /**
-     * 老手机拍的图常常只有 700～900 像素宽，手写字在 ML Kit 眼里太小。
-     * 长边不足 1600 就放大，顺带提一点对比度，让铅笔字更清楚。
+     * 同步识别（调用方已经在后台线程里，比如 MainActivity 的 pool）。
+     * 模型首次加载约 1～2 秒，之后整个进程复用。
      */
-    private static Bitmap prepare(Bitmap src) {
-        int w = src.getWidth();
-        int h = src.getHeight();
-        int side = Math.max(w, h);
-
-        float scale = 1f;
-        if (side < 1600) {
-            scale = Math.min(2.2f, 1600f / side);
-        }
-
-        Bitmap out = src;
-        if (scale > 1.05f) {
-            out = Bitmap.createScaledBitmap(src, Math.round(w * scale), Math.round(h * scale), true);
-        }
-
-        // 轻度提对比 + 提亮，避免阴影处一片灰
+    public static void recognize(Context ctx, Bitmap bmp, Callback cb) {
         try {
-            Bitmap styled = Bitmap.createBitmap(out.getWidth(), out.getHeight(), Bitmap.Config.ARGB_8888);
-            Canvas c = new Canvas(styled);
-            Paint p = new Paint(Paint.FILTER_BITMAP_FLAG);
-            ColorMatrix cm = new ColorMatrix(new float[]{
-                    1.25f, 0, 0, 0, 12,
-                    0, 1.25f, 0, 0, 12,
-                    0, 0, 1.25f, 0, 12,
-                    0, 0, 0, 1, 0
-            });
-            p.setColorFilter(new ColorMatrixColorFilter(cm));
-            c.drawBitmap(out, 0, 0, p);
-            if (out != src) out.recycle();
-            return styled;
-        } catch (Throwable t) {
-            return out;
+            OnnxOcr.init(ctx);
+            List<OcrLine> raw = OnnxOcr.recognize(bmp);
+            List<OcrLine> merged = mergeRows(raw);
+            List<QuoteItem> items = OcrParser.parseLines(merged);
+            cb.onResult(items, joinAll(merged));
+        } catch (Exception e) {
+            cb.onError(e);
         }
     }
 
+    /** 启动后在后台预加载模型；失败无所谓，真正识别时会再试一次并报错 */
+    public static void warmup(Context ctx) {
+        try {
+            OnnxOcr.warmup(ctx);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /** Activity 销毁时调用，把模型占用的内存还回去 */
+    public static void close() {
+        OnnxOcr.close();
+    }
+
     /**
-     * 把“纵向重叠”的文字块并成一行，再按 x 排序拼起来。
+     * 把“纵向重叠”的文字框并成一行，再按 x 排序拼起来。
      * 判定用“重叠高度 / 较小行高”，比绝对像素稳，图片放大后也不会失效。
      */
     static List<OcrLine> mergeRows(List<OcrLine> lines) {

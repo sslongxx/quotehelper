@@ -38,7 +38,7 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 
 ## 3. 包体积
 
-APK 约 23MB，绝大部分是 ML Kit 中文识别模型（离线可用，因此必须随包分发）。
+APK 约 58MB，主要是两块：`assets/ocr/` 下的 PP-OCRv6 模型（det 9.5MB + rec 21MB）和 ONNX Runtime 的 native 库（arm64 + armeabi-v7a 合计约 31MB）。模型离线可用，因此必须随包分发。
 
 `app/build.gradle` 中的 ABI 过滤只保留真机常见的两种架构：
 
@@ -103,7 +103,7 @@ android {
 # 产物：app/build/outputs/apk/release/app-release.apk
 ```
 
-开启混淆前请注意：`XlsxBuilder` 生成的是字符串 XML，不受影响；但 ML Kit 与 `org.json` 相关类需要保留规则，`proguard-rules.pro` 里已有基础配置。
+开启混淆前请注意：`XlsxBuilder` 生成的是字符串 XML，不受影响；但 `ai.onnxruntime.**` 与 `org.json` 相关类需要保留规则。当前 `minifyEnabled false`，尚未启用混淆。
 
 ## 5. 持续集成
 
@@ -116,7 +116,7 @@ android {
 | `SDK location not found` | 缺 `local.properties` 或未设 `ANDROID_HOME` | 二选一补上 |
 | `Failed to find target with hash string 'android-34'` | 没装 platform 34 | `sdkmanager "platforms;android-34"` |
 | `Unsupported class file major version` | JDK 版本过低 | 换 JDK 17 |
-| `Duplicate class kotlin.collections...` | ML Kit 引入多套 Kotlin 标准库 | 已在 `app/build.gradle` 里 exclude `kotlin-stdlib-jdk7/jdk8` |
+| `Could not resolve com.microsoft.onnxruntime:onnxruntime-android` | 网络受限或未配置 Maven Central | 检查仓库配置与网络 |
 | `Could not resolve ...` 且本机有 `~/.gradle/init.gradle` | 全局初始化脚本里的仓库地址配错（例如把 `mavenCentral()` 拼成 `mavelCentral`），会阻断所有构建 | 修正该脚本，或用 `GRADLE_USER_HOME` 指向一个空目录绕过 |
 | 下载依赖很慢 | 访问 Maven Central / Google 受限 | 在 `settings.gradle` 里改用国内镜像 |
 
