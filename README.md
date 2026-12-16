@@ -7,7 +7,7 @@
 <p align="center">
   <img alt="Android 8.1+" src="https://img.shields.io/badge/Android-8.1%2B-3DDC84?logo=android&logoColor=white">
   <img alt="Java 17" src="https://img.shields.io/badge/Java-17-007396?logo=openjdk&logoColor=white">
-  <img alt="OCR" src="https://img.shields.io/badge/OCR-ML%20Kit%20%2B%20VLM-4285F4">
+  <img alt="OCR" src="https://img.shields.io/badge/OCR-PP--OCRv6%20%2B%20VLM-4285F4">
   <img alt="License MIT" src="https://img.shields.io/badge/license-MIT-blue">
 </p>
 
