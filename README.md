@@ -92,7 +92,7 @@
 ## 已知限制
 
 - **手写识别仍是最大不确定项**。印刷体表格识别稳定；连笔、潦草、竖排、无表格线的单据，离线模型仍会认错字（PaddleOCR 官方手写整行准确率约 57.6%，一行错一字就算整行错），在线模型也会出错，务必逐行核对
-- 本地识别按“横排表格”优化，遇到左右并排的两栏布局可能把不同行合并
+- 本地识别按“横排表格”优化：左右并排的两栏会在宽间隙处拆开，但竖排、两栏基线严重错位、同一条明细折成两行书写的版式仍可能合并出错
 - 朗读依赖手机自带中文 TTS 引擎；若设备被精简过、缺少中文语音包，会提示并提供跳转系统语音设置
 - 云端语音合成（智谱 GLM-TTS）按字符计费，赠送额度通常不含语音模型，429 属正常现象，会自动回退到本机朗读
 - 界面文字为内联中文，暂未做多语言
@@ -104,7 +104,7 @@
 - OCR：离线为 PP-OCRv6 small（ONNX 模型约 31MB 随 APK 打包，推理用 ONNX Runtime Android）；在线为 OpenAI 兼容视觉大模型
 - Excel：自研 `XlsxBuilder`，直接写 OOXML，无 Apache POI
 - 语音：`android.speech.tts`（本地）+ OpenAI 兼容 `/audio/speech`（云端，可选）
-- 单元测试：JUnit4（29 个用例，覆盖 JSON 解析、逐行解析、行合并、小数数量、检测后处理、CTC 解码、xlsx 结构）
+- 单元测试：JUnit4（34 个用例，覆盖 JSON 解析、逐行解析、分栏行合并、小数数量、检测后处理、CTC 解码、xlsx 结构）
 
 ## 目录结构
 
@@ -137,8 +137,8 @@
 ## 构建与测试
 
 ```bash
-git clone <your-repo-url>
-cd QuoteHelper
+git clone https://github.com/sslongxx/quotehelper.git
+cd quotehelper
 echo "sdk.dir=$ANDROID_HOME" > local.properties
 
 ./gradlew :app:testDebugUnitTest   # 单元测试
@@ -149,17 +149,20 @@ echo "sdk.dir=$ANDROID_HOME" > local.properties
 
 ## 文档
 
+- [更新记录](CHANGELOG.md)：各版本改动
 - [架构说明](docs/ARCHITECTURE.md)：模块职责、识别双通道、降级策略、朗读实现、已知缺陷
 - [构建与发布](docs/BUILD.md)：环境、签名、包体积、常见构建错误
 - [API 配置](docs/API-SETUP.md)：智谱 / 千问 / 自定义接口的申请与排错
 - [示例报价表](docs/sample-quote.xlsx)：由 `XlsxBuilder` 真实导出的文件，可直接用 Excel / WPS 打开
+- [第三方组件声明](THIRD_PARTY_NOTICES.md)：PP-OCRv6 模型、ONNX Runtime 等许可说明
 
 ## 路线图
 
 - [ ] 支持多页单据合并成一张表
 - [ ] 语音改数字（说“第二行数量改成 5”）
 - [ ] 报价单增加客户名、日期、备注
-- [ ] 针对竖排 / 双栏版式的行合并策略
+- [x] 左右并排两栏的保守拆行（v0.11）
+- [ ] 竖排 / 基线错位 / 折行书写的行合并策略
 - [ ] release 签名与自动发布流程
 
 ## 贡献
@@ -168,7 +171,7 @@ echo "sdk.dir=$ANDROID_HOME" > local.properties
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE)。随包分发的第三方组件见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
 
 ## 免责声明
 
