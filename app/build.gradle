@@ -10,8 +10,8 @@ android {
         applicationId "com.quotehelper.app"
         minSdk 27
         targetSdk 34
-        versionCode 11
-        versionName "0.10"
+        versionCode 12
+        versionName "0.11"
 
         // 只保留真机用的 ARM 架构，安装包从 46MB 降到 20MB 左右
         ndk {

@@ -186,7 +186,7 @@ public final class OcrParser {
         if (ns.isEmpty()) return null;
 
         // 数量常常写成中文：×三个、共十件
-        Integer cnQty = cnQuantity(t);
+        CnQty cn = cnQuantityAt(t);
 
         double price;
         double qty;
@@ -197,34 +197,69 @@ public final class OcrParser {
             double q = ns.get(ns.size() - 2).value;
             double tot = ns.get(ns.size() - 1).value;
             // 优先相信“单价 × 数量 ≈ 合计”这一行
-            if (q > 0 && tot > 0
-                    && Math.abs(p * q - tot) <= Math.max(0.05, Math.abs(tot) * 0.02)) {
+            if (q > 0 && tot > 0 && near(p * q, tot)) {
                 price = p;
                 qty = q;
                 nameEnd = ns.get(ns.size() - 3).start;
+            } else if (ns.size() == 3) {
+                // 标准三列就是“单价 数量 合计”，合计认错时不能把数量当单价
+                price = ns.get(0).value;
+                qty = ns.get(1).value;
+                nameEnd = ns.get(0).start;
             } else {
                 price = ns.get(ns.size() - 2).value;
                 qty = ns.get(ns.size() - 1).value;
                 nameEnd = ns.get(ns.size() - 2).start;
-                if (qty <= 0 && cnQty != null) {
-                    qty = cnQty;
+                if (qty <= 0 && cn != null) {
+                    qty = cn.value;
                     nameEnd = ns.get(ns.size() - 1).start;
                 }
             }
         } else if (ns.size() == 2) {
-            price = ns.get(0).value;
-            qty = ns.get(1).value;
-            nameEnd = ns.get(0).start;
-            // “10元 × 两个”：第二个数是单价、量是中文数字
-            if (cnQty != null && qty >= 100) {
-                qty = cnQty;
-                nameEnd = ns.get(1).start;
+            Num a = ns.get(0);
+            Num b = ns.get(1);
+            if (a.qtyMarked && !b.qtyMarked) {
+                // “水泥 3袋 45”：第一个数带单位，是数量；第二个数只能是合计，反推单价
+                double derived = b.value / a.value;
+                if (a.value > 0 && b.value > 0) {
+                    price = round2(derived);
+                    qty = a.value;
+                    nameEnd = a.start;
+                } else {
+                    price = a.value;
+                    qty = b.value;
+                    nameEnd = a.start;
+                }
+            } else if (cn != null && a.priceMarked && near(a.value * cn.value, b.value)) {
+                // “螺丝 10元 20 两个”：中文数量 + 合计对得上
+                price = a.value;
+                qty = cn.value;
+                nameEnd = a.start;
+            } else {
+                price = a.value;
+                qty = b.value;
+                nameEnd = a.start;
+                // “10元 × 两个”：第二个数是单价、量是中文数字
+                if (cn != null && qty >= 100) {
+                    qty = cn.value;
+                    nameEnd = b.start;
+                }
             }
         } else {
-            if (cnQty == null) return null;
-            price = ns.get(0).value;
-            qty = cnQty;
-            nameEnd = ns.get(0).start;
+            if (cn == null) return null;
+            Num only = ns.get(0);
+            if (only.qtyMarked) return null;
+            if (cn.start < only.start) {
+                // “水泥 三袋 45”：中文数量在前，数字是合计，反推单价
+                if (cn.value <= 0 || only.value <= 0) return null;
+                price = round2(only.value / cn.value);
+                qty = cn.value;
+                nameEnd = cn.start;
+            } else {
+                price = only.value;
+                qty = cn.value;
+                nameEnd = only.start;
+            }
         }
 
         if (qty <= 0) return null;
@@ -239,6 +274,15 @@ public final class OcrParser {
         return new QuoteItem(name, price, qty);
     }
 
+    /** 数字里常见的形近字：1O -> 10、l0 -> 10；只在整段含数字时替换，避免改坏英文品名 */
+    private static final Pattern CONFUSED_NUM = Pattern.compile(
+            "(?<![A-Za-z])(?=[0-9OoIl|.]*[0-9])[0-9OoIl|]+(?:\\.[0-9OoIl|]+)?(?![A-Za-z])");
+
+    /** 数字后面跟这些字，说明这个数是数量而不是单价 / 合计 */
+    private static final String QTY_UNITS = "个件只支箱包根米套张斤条把卷桶袋瓶盒捆";
+    /** 数字后面跟这些字，说明这个数是金额 */
+    private static final String PRICE_UNITS = "元圆块";
+
     /** 全角转半角；逗号按列分隔处理，只有“1,000”这种才当千分位 */
     static String normalize(String s) {
         StringBuilder sb = new StringBuilder(s.length());
@@ -251,9 +295,36 @@ public final class OcrParser {
             else sb.append(ch);
         }
         String t = sb.toString();
+        t = fixConfusedNumbers(t);
         t = t.replaceAll("(?<=\\d)[,](\\d{3})(?!\\d)", "$1");
         t = t.replace(',', ' ');
         return t;
+    }
+
+    private static String fixConfusedNumbers(String t) {
+        Matcher m = CONFUSED_NUM.matcher(t);
+        StringBuffer out = new StringBuffer();
+        while (m.find()) {
+            String g = m.group();
+            StringBuilder fixed = new StringBuilder(g.length());
+            for (int i = 0; i < g.length(); i++) {
+                char c = g.charAt(i);
+                if (c == 'O' || c == 'o') fixed.append('0');
+                else if (c == 'I' || c == 'l' || c == '|') fixed.append('1');
+                else fixed.append(c);
+            }
+            m.appendReplacement(out, Matcher.quoteReplacement(fixed.toString()));
+        }
+        m.appendTail(out);
+        return out.toString();
+    }
+
+    private static boolean near(double a, double b) {
+        return Math.abs(a - b) <= Math.max(0.05, Math.abs(b) * 0.02);
+    }
+
+    private static double round2(double v) {
+        return Math.round(v * 100.0) / 100.0;
     }
 
     private static boolean isHeader(String t) {
@@ -275,20 +346,77 @@ public final class OcrParser {
         List<Num> list = new ArrayList<>();
         Matcher m = NUM.matcher(s);
         while (m.find()) {
+            int start = m.start();
+            int end = m.end();
+            if (isModelNumber(s, start, end)) continue;   // M8 / A4 / 304不锈钢里的数字属于品名
             try {
-                list.add(new Num(Double.parseDouble(m.group()), m.start()));
+                Num num = new Num(Double.parseDouble(m.group()), start, end);
+                num.qtyMarked = hasUnitAfter(s, end, QTY_UNITS);
+                num.priceMarked = isPriceMarked(s, start, end);
+                list.add(num);
             } catch (NumberFormatException ignored) {
             }
         }
         return list;
     }
 
+    /**
+     * 判断这个数字是不是品名的一部分：
+     * - 紧贴英文字母：M8、A4、8mm；
+     * - 前面是空格 / 行首，后面紧跟非单位的汉字：304不锈钢、Q235钢板。
+     * “螺丝10”“10元”“2个”都不算，避免把真正的数字吃掉。
+     */
+    private static boolean isModelNumber(String s, int start, int end) {
+        if (start > 0 && isAsciiLetter(s.charAt(start - 1))) return true;
+        if (end < s.length() && isAsciiLetter(s.charAt(end))) return true;
+        boolean boundaryBefore = start == 0 || Character.isWhitespace(s.charAt(start - 1))
+                || isPunct(s.charAt(start - 1));
+        if (boundaryBefore && end < s.length()) {
+            char next = s.charAt(end);
+            boolean cjk = next >= 0x4E00 && next <= 0x9FFF;
+            if (cjk && QTY_UNITS.indexOf(next) < 0 && PRICE_UNITS.indexOf(next) < 0
+                    && "角分".indexOf(next) < 0) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean isAsciiLetter(char c) {
+        return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z');
+    }
+
+    private static boolean isPunct(char c) {
+        return c == '(' || c == ')' || c == '[' || c == ']' || c == '/';
+    }
+
+    private static boolean hasUnitAfter(String s, int end, String units) {
+        int i = end;
+        while (i < s.length() && s.charAt(i) == ' ') i++;
+        return i < s.length() && units.indexOf(s.charAt(i)) >= 0;
+    }
+
+    private static boolean isPriceMarked(String s, int start, int end) {
+        if (hasUnitAfter(s, end, PRICE_UNITS)) return true;
+        return hasUnitAfter(s, end, "角分");
+    }
+
     /** 找出“三个/十件”里的数字；找不到返回 null */
     static Integer cnQuantity(String t) {
+        CnQty c = cnQuantityAt(t);
+        return c == null ? null : c.value;
+    }
+
+    /** 同 cnQuantity，另带出现位置：用来判断中文数量写在数字前还是后 */
+    static CnQty cnQuantityAt(String t) {
         Matcher m = CN_QTY.matcher(t);
         if (!m.find()) return null;
         int v = cnNumber(m.group(1));
-        return v > 0 ? v : null;
+        if (v <= 0) return null;
+        CnQty c = new CnQty();
+        c.value = v;
+        c.start = m.start();
+        return c;
     }
 
     static int cnNumber(String s) {
@@ -350,10 +478,19 @@ public final class OcrParser {
     private static final class Num {
         final double value;
         final int start;
+        final int end;
+        boolean qtyMarked;
+        boolean priceMarked;
 
-        Num(double value, int start) {
+        Num(double value, int start, int end) {
             this.value = value;
             this.start = start;
+            this.end = end;
         }
+    }
+
+    static final class CnQty {
+        int value;
+        int start;
     }
 }

@@ -193,6 +193,105 @@ public class OcrParserTest {
     }
 
     @Test
+    public void splitsTwoColumnLayoutIntoTwoItems() {
+        // 左右两栏并排，各是一条完整明细；同在一行也不能合并
+        List<OcrLine> raw = new ArrayList<>(Arrays.asList(
+                new OcrLine("苹果", 20, 98, 80, 128),
+                new OcrLine("5", 160, 100, 180, 128),
+                new OcrLine("2", 220, 99, 240, 127),
+                new OcrLine("10", 280, 100, 310, 128),
+                new OcrLine("香蕉", 520, 100, 580, 130),
+                new OcrLine("6", 650, 102, 670, 130),
+                new OcrLine("3", 720, 98, 740, 126),
+                new OcrLine("18", 780, 100, 810, 128),
+                new OcrLine("梨", 20, 198, 60, 228),
+                new OcrLine("8", 160, 200, 180, 228),
+                new OcrLine("1", 220, 199, 240, 227),
+                new OcrLine("8", 280, 200, 300, 228),
+                new OcrLine("桃", 520, 200, 560, 230),
+                new OcrLine("4", 650, 202, 670, 230),
+                new OcrLine("2", 720, 198, 740, 226),
+                new OcrLine("8", 780, 200, 800, 228)
+        ));
+        List<OcrLine> rows = LocalOcr.mergeRows(raw);
+        assertEquals(4, rows.size());
+
+        List<QuoteItem> items = OcrParser.parseLines(rows);
+        assertEquals(4, items.size());
+        assertEquals("苹果", items.get(0).name);
+        assertEquals(5, items.get(0).price, 0.001);
+        assertEquals(2, items.get(0).qty, 0.001);
+        assertEquals("香蕉", items.get(1).name);
+        assertEquals(6, items.get(1).price, 0.001);
+        assertEquals(3, items.get(1).qty, 0.001);
+        assertEquals("梨", items.get(2).name);
+        assertEquals(8, items.get(2).price, 0.001);
+        assertEquals("桃", items.get(3).name);
+        assertEquals(4, items.get(3).price, 0.001);
+    }
+
+    @Test
+    public void parsesQuantityUnitAndAmountWithoutPrice() {
+        // 单子上只有“数量 + 合计”，单价要反推
+        QuoteItem a = OcrParser.parseLine("水泥 3袋 45");
+        assertEquals("水泥", a.name);
+        assertEquals(15, a.price, 0.001);
+        assertEquals(3, a.qty, 0.001);
+
+        QuoteItem b = OcrParser.parseLine("水泥 三袋 45");
+        assertEquals("水泥", b.name);
+        assertEquals(15, b.price, 0.001);
+        assertEquals(3, b.qty, 0.001);
+
+        QuoteItem c = OcrParser.parseLine("水泥 45元 三袋");
+        assertEquals(45, c.price, 0.001);
+        assertEquals(3, c.qty, 0.001);
+
+        assertEquals(null, OcrParser.parseLine("水泥 3袋"));
+    }
+
+    @Test
+    public void fixesConfusedDigitsInsideNumbers() {
+        QuoteItem a = OcrParser.parseLine("螺丝 1O 2 2O");
+        assertEquals("螺丝", a.name);
+        assertEquals(10, a.price, 0.001);
+        assertEquals(2, a.qty, 0.001);
+
+        QuoteItem b = OcrParser.parseLine("螺母 l0 3 3O");
+        assertEquals("螺母", b.name);
+        assertEquals(10, b.price, 0.001);
+        assertEquals(3, b.qty, 0.001);
+
+        // 英文 / 型号里的数字不能被误改
+        QuoteItem c = OcrParser.parseLine("B2B接头 10 2");
+        assertEquals("B2B接头", c.name);
+        assertEquals(10, c.price, 0.001);
+        assertEquals(2, c.qty, 0.001);
+    }
+
+    @Test
+    public void treatsAttachedModelNumberAsName() {
+        QuoteItem a = OcrParser.parseLine("304不锈钢 10 2");
+        assertEquals("304不锈钢", a.name);
+        assertEquals(10, a.price, 0.001);
+        assertEquals(2, a.qty, 0.001);
+
+        QuoteItem b = OcrParser.parseLine("65Mn钢板 12 3");
+        assertEquals("65Mn钢板", b.name);
+        assertEquals(12, b.price, 0.001);
+        assertEquals(3, b.qty, 0.001);
+    }
+
+    @Test
+    public void keepsPriceAndQtyWhenTotalMisread() {
+        // 合计认成 25（应为 20），不能把数量 2 当单价、25 当数量
+        QuoteItem it = OcrParser.parseLine("螺丝 10 2 25");
+        assertEquals("螺丝", it.name);
+        assertEquals(10, it.price, 0.001);
+        assertEquals(2, it.qty, 0.001);
+    }
+
+    @Test
     public void singleLatinNoiseRowIsTreatedAsUnreadable() {
         // 真机截图里出现过：整张单只认出一个 "lw2b"，界面却显示 3元 × 3 = 9元
         List<QuoteItem> noise = new ArrayList<>();
