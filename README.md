@@ -57,7 +57,7 @@
 
 - 最低 Android 8.1（API 27），仅支持 ARM 设备
 - 鸿蒙 NEXT（纯血鸿蒙）**无法安装 APK**，请使用安卓设备或自行编译为 Web/ArkTS 版本
-- Release 包使用 debug 签名，适合自用与测试；正式分发请自行配置 release 签名（见 [docs/BUILD.md](docs/BUILD.md)）
+- Release 包使用正式签名（密钥库与口令仅保存在本机，不进仓库）；如需自行构建 release 包，请按 [docs/BUILD.md](docs/BUILD.md) 配置 `keystore.properties`
 
 ## 首次配置
 
@@ -163,7 +163,8 @@ echo "sdk.dir=$ANDROID_HOME" > local.properties
 - [ ] 报价单增加客户名、日期、备注
 - [x] 左右并排两栏的保守拆行（v0.11）
 - [ ] 竖排 / 基线错位 / 折行书写的行合并策略
-- [ ] release 签名与自动发布流程
+- [x] release 正式签名（v0.12）
+- [ ] 自动发布流程
 
 ## 贡献
 

@@ -50,58 +50,38 @@ ndk { abiFilters 'armeabi-v7a', 'arm64-v8a' }
 
 ## 4. Release 签名
 
-仓库默认只有 debug 签名（可直接安装测试，但不适合正式分发）。发布流程：
-
-**第一步**，生成 keystore（只需一次，务必备份）：
-
-```bash
-keytool -genkeypair -v -keystore quotehelper.jks -alias quotehelper \
-        -keyalg RSA -keysize 2048 -validity 10000
-```
-
-**第二步**，在项目根目录创建 `keystore.properties`（已 gitignore）：
+仓库代码不包含签名密钥。`app/build.gradle` 会读取项目根目录的 `keystore.properties`（已 gitignore），存在时自动为 release 构建签名：
 
 ```properties
-storeFile=../quotehelper.jks
+storeFile=quotehelper.jks
 storePassword=******
-keyAlias=quotehelper
+keyAlias=quotehelperkey
 keyPassword=******
 ```
 
-**第三步**，在 `app/build.gradle` 中加入签名配置：
+当前发布使用的 keystore 为根目录下的 `quotehelper.jks`（PKCS12，RSA 2048，有效期 10000 天），**务必备份，丢失后无法发布可覆盖安装的更新**。
 
-```groovy
-def keystorePropsFile = rootProject.file('keystore.properties')
-def keystoreProps = new Properties()
-if (keystorePropsFile.exists()) {
-    keystoreProps.load(new FileInputStream(keystorePropsFile))
-}
+换一台机器构建或重新生成 keystore：
 
-android {
-    signingConfigs {
-        release {
-            if (keystorePropsFile.exists()) {
-                storeFile file(keystoreProps['storeFile'])
-                storePassword keystoreProps['storePassword']
-                keyAlias keystoreProps['keyAlias']
-                keyPassword keystoreProps['keyPassword']
-            }
-        }
-    }
-    buildTypes {
-        release {
-            signingConfig signingConfigs.release
-            minifyEnabled false
-            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
-        }
-    }
-}
+```bash
+keytool -genkeypair -v -keystore quotehelper.jks -storetype PKCS12 \
+        -alias quotehelperkey -keyalg RSA -keysize 2048 -validity 10000
 ```
+
+构建正式包：
 
 ```bash
 ./gradlew :app:assembleRelease
 # 产物：app/build/outputs/apk/release/app-release.apk
 ```
+
+校验签名：
+
+```bash
+apksigner verify --print-certs app/build/outputs/apk/release/app-release.apk
+```
+
+注意：更换签名后无法覆盖安装旧签名版本，需要先卸载旧版（会清空本机设置与 API Key）。
 
 开启混淆前请注意：`XlsxBuilder` 生成的是字符串 XML，不受影响；但 `ai.onnxruntime.**` 与 `org.json` 相关类需要保留规则。当前 `minifyEnabled false`，尚未启用混淆。
 

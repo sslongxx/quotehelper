@@ -2,6 +2,13 @@ plugins {
     id 'com.android.application'
 }
 
+// 正式签名配置放本机 keystore.properties（已 gitignore，不进仓库）
+def keystorePropsFile = rootProject.file('keystore.properties')
+def keystoreProps = new Properties()
+if (keystorePropsFile.exists()) {
+    keystorePropsFile.withInputStream { keystoreProps.load(it) }
+}
+
 android {
     namespace 'com.quotehelper.app'
     compileSdk 34
@@ -10,8 +17,8 @@ android {
         applicationId "com.quotehelper.app"
         minSdk 27
         targetSdk 34
-        versionCode 12
-        versionName "0.11"
+        versionCode 13
+        versionName "0.12"
 
         // 只保留真机用的 ARM 架构，安装包从 46MB 降到 20MB 左右
         ndk {
@@ -19,8 +26,20 @@ android {
         }
     }
 
+    signingConfigs {
+        release {
+            if (keystorePropsFile.exists()) {
+                storeFile rootProject.file(keystoreProps['storeFile'])
+                storePassword keystoreProps['storePassword']
+                keyAlias keystoreProps['keyAlias']
+                keyPassword keystoreProps['keyPassword']
+            }
+        }
+    }
+
     buildTypes {
         release {
+            signingConfig signingConfigs.release
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
